@@ -5,7 +5,7 @@ import Events from './Events';
 import Board from './Board';
 
 // כתובת השרת — React מדבר עם השרת דרך כתובת זו
-const SERVER_URL = 'http://localhost:8000';
+const SERVER_URL = process.env.REACT_APP_API_URL || window.location.protocol + '//' + window.location.hostname + ':8000';
 
 function App() {
   // משתני state — כמו משתנים גלובליים שגורמים לדף להתרענן כשמשתנים
@@ -96,6 +96,7 @@ function App() {
           onChange={(e) => setPassword(e.target.value)}
         />
 
+        <a href="/display">פתיחת המסך הציבורי</a>
         <button style={styles.button} onClick={handleSubmit}>
           {mode === 'login' ? 'כניסה' : 'הרשמה'}
         </button>
@@ -166,5 +167,6 @@ const styles = {
 };
 
 export default App;
+
 
 

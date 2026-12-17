@@ -2,7 +2,7 @@ import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from supabase import create_client, Client
+from postgrest import SyncPostgrestClient
 from dotenv import load_dotenv
 import bcrypt
 
@@ -15,7 +15,7 @@ app = FastAPI()
 # הרשאת הלקוח (React) לדבר עם השרת — CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[origin.strip() for origin in os.getenv("CLIENT_ORIGINS", "http://localhost:3000").split(",")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -24,7 +24,12 @@ app.add_middleware(
 # התחברות ל-Supabase
 supabase_url = os.getenv("SUPABASE_URL")
 supabase_key = os.getenv("SUPABASE_KEY")
-supabase: Client = create_client(supabase_url, supabase_key)
+if not supabase_url or not supabase_key:
+    raise RuntimeError("SUPABASE_URL and SUPABASE_KEY must be configured")
+headers = {"apikey": supabase_key}
+if not supabase_key.startswith("sb_secret_"):
+    headers["Authorization"] = f"Bearer {supabase_key}"
+supabase = SyncPostgrestClient(supabase_url.rstrip("/") + "/rest/v1", headers=headers)
 
 
 # הגדרת מבנה הנתונים שמגיע מהלקוח
@@ -197,4 +202,6 @@ def todays_prayers():
 @app.get("/api/board/events")
 def published_events():
     return supabase.table("events").select("id,name,description,event_date,starts_at,kind").eq("status", "approved").gte("event_date", local_today().isoformat()).order("event_date").order("starts_at").execute().data
+
+
 
