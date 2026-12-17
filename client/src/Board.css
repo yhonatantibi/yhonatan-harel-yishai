@@ -1,0 +1,16 @@
+.board { box-sizing:border-box; height:100vh; height:100dvh; padding:3vh 3vw; background:#f2efe7; color:#163730; font:clamp(16px,1.7vw,36px)/1.35 Arial,sans-serif; display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:2vh; }
+body:has(.board) { margin:0; }
+.board header,.board .calendar { display:flex; align-items:center; gap:1.4vw; }
+.board header { border-bottom:3px solid #587666; padding-bottom:1vh; }
+.board header img { height:7vh; max-width:12vw; object-fit:contain; }
+.board h1 { margin:0; font-size:2.5em; }
+.board header strong { margin-inline-start:auto; font-variant-numeric:tabular-nums; font-size:2em; }
+.board .calendar { flex-wrap:wrap; }
+.board .columns { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.4vw; }
+.board section { padding:1.6vw; background:white; border-radius:.6em; min-width:0; }
+.board h2 { margin:0 0 1vh; font-size:1.45em; }
+.board ul { list-style:none; padding:0; margin:0; }
+.board li { padding:1vh 0; border-bottom:1px solid #cbd5cd; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.board small { display:block; }
+.board .shabbat { margin-top:2vh; padding:1vw; background:#e5eee6; }
+.board footer { font-size:.75em; }
