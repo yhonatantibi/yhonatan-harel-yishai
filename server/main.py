@@ -86,3 +86,37 @@ def login(credentials: UserCredentials):
 @app.get("/api/health")
 def health_check():
     return {"status": "ok"}
+
+# כתיבה מותרת לחשבון הגבאי שהוגדר בשרת.
+from datetime import time
+from fastapi import Depends
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+basic_auth = HTTPBasic()
+
+
+def require_gabbai(credentials: HTTPBasicCredentials = Depends(basic_auth)):
+    if credentials.username != os.getenv("GABBAI_EMAIL"):
+        raise HTTPException(403, "נדרשת הרשאת גבאי")
+    login(UserCredentials(email=credentials.username, password=credentials.password))
+
+
+class PrayerInput(BaseModel):
+    name: str
+    starts_at: time
+    weekdays: list[int]
+
+
+@app.get("/api/prayers")
+def list_prayers():
+    return supabase.table("prayers").select("*").order("starts_at").order("id").execute().data
+
+
+@app.post("/api/prayers", status_code=201, dependencies=[Depends(require_gabbai)])
+def add_prayer(prayer: PrayerInput):
+    name = prayer.name.strip()
+    days = sorted(set(prayer.weekdays))
+    if not name or not days or min(days) < 1 or max(days) > 7 or prayer.starts_at.tzinfo:
+        raise HTTPException(422, "יש לבחור שם, שעה מקומית וימי תפילה תקינים")
+    row = {"name": name, "starts_at": prayer.starts_at.isoformat(), "weekdays": days}
+    return supabase.table("prayers").insert(row).execute().data[0]

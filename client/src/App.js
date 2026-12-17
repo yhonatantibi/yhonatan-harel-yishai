@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 
+import Prayers from './Prayers';
+
 // כתובת השרת — React מדבר עם השרת דרך כתובת זו
 const SERVER_URL = 'http://localhost:8000';
 
@@ -54,6 +56,7 @@ function App() {
         <div style={styles.card}>
           <h1 style={styles.title}>✅ ברוך הבא!</h1>
           <p style={{ textAlign: 'center', color: '#555' }}>{loggedInUser}</p>
+          <Prayers server={SERVER_URL} email={loggedInUser} password={password} />
           <button
             style={styles.button}
             onClick={() => { setLoggedInUser(null); setEmail(''); setPassword(''); setMessage(''); }}
@@ -158,3 +161,4 @@ const styles = {
 };
 
 export default App;
+
