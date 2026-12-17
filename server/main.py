@@ -2,7 +2,7 @@ import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from supabase import create_client, Client
+from postgrest import SyncPostgrestClient
 from dotenv import load_dotenv
 import bcrypt
 
@@ -15,7 +15,7 @@ app = FastAPI()
 # הרשאת הלקוח (React) לדבר עם השרת — CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[origin.strip() for origin in os.getenv("CLIENT_ORIGINS", "http://localhost:3000").split(",")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -24,7 +24,12 @@ app.add_middleware(
 # התחברות ל-Supabase
 supabase_url = os.getenv("SUPABASE_URL")
 supabase_key = os.getenv("SUPABASE_KEY")
-supabase: Client = create_client(supabase_url, supabase_key)
+if not supabase_url or not supabase_key:
+    raise RuntimeError("SUPABASE_URL and SUPABASE_KEY must be configured")
+headers = {"apikey": supabase_key}
+if not supabase_key.startswith("sb_secret_"):
+    headers["Authorization"] = f"Bearer {supabase_key}"
+supabase = SyncPostgrestClient(supabase_url.rstrip("/") + "/rest/v1", headers=headers)
 
 
 # הגדרת מבנה הנתונים שמגיע מהלקוח
@@ -88,7 +93,8 @@ def health_check():
     return {"status": "ok"}
 
 # כתיבה מותרת לחשבון הגבאי שהוגדר בשרת.
-from datetime import time
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
 from fastapi import Depends
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
@@ -138,4 +144,64 @@ def edit_prayer(prayer_id: int, prayer: PrayerInput):
 @app.delete("/api/prayers/{prayer_id}", dependencies=[Depends(require_gabbai)])
 def delete_prayer(prayer_id: int):
     return changed_row(supabase.table("prayers").delete().eq("id", prayer_id).execute())
+
+
+class EventInput(BaseModel):
+    name: str
+    event_date: date
+    starts_at: time
+    description: str = ""
+
+    def values(self):
+        if not self.name.strip() or self.starts_at.tzinfo:
+            raise HTTPException(422, "יש להזין שם אירוע ושעה מקומית תקינים")
+        return {"name": self.name.strip(), "description": self.description.strip(),
+                "event_date": self.event_date.isoformat(), "starts_at": self.starts_at.isoformat()}
+
+
+@app.get("/api/events")
+def institutional_events():
+    return supabase.table("events").select("*").eq("kind", "institutional").order("event_date").order("starts_at").execute().data
+
+
+@app.post("/api/events", status_code=201, dependencies=[Depends(require_gabbai)])
+def add_event(event: EventInput):
+    return changed_row(supabase.table("events").insert({**event.values(), "kind": "institutional", "status": "approved"}).execute())
+
+
+@app.put("/api/events/{event_id}", dependencies=[Depends(require_gabbai)])
+def edit_event(event_id: int, event: EventInput):
+    return changed_row(supabase.table("events").update(event.values()).eq("kind", "institutional").eq("id", event_id).execute())
+
+
+@app.delete("/api/events/{event_id}", dependencies=[Depends(require_gabbai)])
+def delete_event(event_id: int):
+    return changed_row(supabase.table("events").delete().eq("kind", "institutional").eq("id", event_id).execute())
+
+
+@app.get("/api/synagogue")
+def synagogue():
+    return {"name": os.getenv("SYNAGOGUE_NAME") or "גבאי בקליק", "logo": os.getenv("SYNAGOGUE_LOGO_URL"),
+            "timezone": os.getenv("SYNAGOGUE_TZ") or "Asia/Jerusalem",
+            "latitude": float(os.getenv("SYNAGOGUE_LAT") or 31.778), "longitude": float(os.getenv("SYNAGOGUE_LON") or 35.235),
+            "rite": os.getenv("SYNAGOGUE_RITE") or "ashkenazi",
+            "omer_boundary": os.getenv("OMER_BOUNDARY") or "nightfall"}
+
+
+def local_today():
+    return datetime.now(ZoneInfo(synagogue()["timezone"])).date()
+
+
+@app.get("/api/board/prayers")
+def todays_prayers():
+    day = local_today()
+    rows = supabase.table("prayers").select("*").contains("weekdays", [str(day.isoweekday())]).order("starts_at").execute().data
+    return {"date": day.isoformat(), "rows": rows}
+
+
+@app.get("/api/board/events")
+def published_events():
+    return supabase.table("events").select("id,name,description,event_date,starts_at,kind").eq("status", "approved").gte("event_date", local_today().isoformat()).order("event_date").order("starts_at").execute().data
+
+
 
