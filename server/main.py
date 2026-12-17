@@ -105,6 +105,7 @@ class PrayerInput(BaseModel):
     name: str
     starts_at: time
     weekdays: list[int]
+    location: str | None = None
 
 
 @app.get("/api/prayers")
@@ -112,11 +113,29 @@ def list_prayers():
     return supabase.table("prayers").select("*").order("starts_at").order("id").execute().data
 
 
-@app.post("/api/prayers", status_code=201, dependencies=[Depends(require_gabbai)])
-def add_prayer(prayer: PrayerInput):
+def prayer_values(prayer: PrayerInput):
     name = prayer.name.strip()
     days = sorted(set(prayer.weekdays))
     if not name or not days or min(days) < 1 or max(days) > 7 or prayer.starts_at.tzinfo:
         raise HTTPException(422, "יש לבחור שם, שעה מקומית וימי תפילה תקינים")
-    row = {"name": name, "starts_at": prayer.starts_at.isoformat(), "weekdays": days}
-    return supabase.table("prayers").insert(row).execute().data[0]
+    return {"name": name, "starts_at": prayer.starts_at.isoformat(), "weekdays": days, "location": prayer.location}
+@app.post("/api/prayers", status_code=201, dependencies=[Depends(require_gabbai)])
+def add_prayer(prayer: PrayerInput):
+    return supabase.table("prayers").insert(prayer_values(prayer)).execute().data[0]
+
+
+def changed_row(result):
+    if not result.data:
+        raise HTTPException(404, "הרשומה לא נמצאה")
+    return result.data[0]
+
+
+@app.put("/api/prayers/{prayer_id}", dependencies=[Depends(require_gabbai)])
+def edit_prayer(prayer_id: int, prayer: PrayerInput):
+    return changed_row(supabase.table("prayers").update(prayer_values(prayer)).eq("id", prayer_id).execute())
+
+
+@app.delete("/api/prayers/{prayer_id}", dependencies=[Depends(require_gabbai)])
+def delete_prayer(prayer_id: int):
+    return changed_row(supabase.table("prayers").delete().eq("id", prayer_id).execute())
+
