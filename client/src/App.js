@@ -1,15 +1,20 @@
+import '@fontsource/heebo/400.css';
+import '@fontsource/heebo/700.css';
+import '@fontsource/frank-ruhl-libre/700.css';
+import './theme.css';
 import React, { useState } from 'react';
 
-import Prayers from './Prayers';
-import Events from './Events';
+import Admin from './Admin';
 import Board from './Board';
 
 // כתובת השרת — React מדבר עם השרת דרך כתובת זו
-const SERVER_URL = process.env.REACT_APP_API_URL || window.location.protocol + '//' + window.location.hostname + ':8000';
+const SERVER_URL =
+  process.env.REACT_APP_API_URL ||
+  window.location.protocol + '//' + window.location.hostname + ':8000';
 
 function App() {
   // משתני state — כמו משתנים גלובליים שגורמים לדף להתרענן כשמשתנים
-  const [mode, setMode] = useState('login');      // 'login' או 'register'
+  const [mode, setMode] = useState('login'); // 'login' או 'register'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -30,7 +35,7 @@ function App() {
       const response = await fetch(`${SERVER_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ email, password }),
       });
 
       const data = await response.json();
@@ -42,7 +47,9 @@ function App() {
           setLoggedInUser(email);
         }
       } else {
-        setMessage(data.detail || 'אירעה שגיאה');
+        setMessage(
+          typeof data.detail === 'string' ? data.detail : 'אירעה שגיאה',
+        );
         setIsError(true);
       }
     } catch (err) {
@@ -51,122 +58,93 @@ function App() {
     }
   };
 
-  // אם המשתמש מחובר — מציגים מסך ברוך הבא
-  if (window.location.pathname === '/display') return <Board server={SERVER_URL} />;
-  if (loggedInUser) {
+  if (window.location.pathname === '/display')
+    return <Board server={SERVER_URL} />;
+  if (loggedInUser)
     return (
-      <div style={styles.container}>
-        <div style={styles.card}>
-          <h1 style={styles.title}>✅ ברוך הבא!</h1>
-          <p style={{ textAlign: 'center', color: '#555' }}>{loggedInUser}</p>
-          <a href="/display">פתיחת המסך הציבורי</a>
-          <Events server={SERVER_URL} email={loggedInUser} password={password} />
-          <Prayers server={SERVER_URL} email={loggedInUser} password={password} />
-          <button
-            style={styles.button}
-            onClick={() => { setLoggedInUser(null); setEmail(''); setPassword(''); setMessage(''); }}
-          >
-            התנתק
-          </button>
-        </div>
-      </div>
+      <Admin
+        server={SERVER_URL}
+        email={loggedInUser}
+        password={password}
+        logout={() => {
+          setLoggedInUser(null);
+          setEmail('');
+          setPassword('');
+          setMessage('');
+        }}
+      />
     );
-  }
-
   return (
-    <div style={styles.container}>
-      <div style={styles.card}>
-        <h1 style={styles.title}>
-          {mode === 'login' ? '🔐 כניסה' : '📝 הרשמה'}
+    <main
+      dir="rtl"
+      className="min-h-screen grid place-items-center bg-gradient-to-bl from-sky-50 to-sky-200 font-heebo p-4"
+    >
+      <form
+        className="w-full max-w-sm rounded-2xl shadow-xl bg-white p-8 grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSubmit();
+        }}
+      >
+        <h1 className="text-center font-frank text-4xl font-bold">
+          גבאי בקליק
         </h1>
-
-        <input
-          style={styles.input}
-          type="email"
-          placeholder="כתובת מייל"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-
-        <input
-          style={styles.input}
-          type="password"
-          placeholder="סיסמה"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-
-        <a href="/display">פתיחת המסך הציבורי</a>
-        <button style={styles.button} onClick={handleSubmit}>
-          {mode === 'login' ? 'כניסה' : 'הרשמה'}
-        </button>
-
+        <p className="text-center text-muted-foreground">
+          {mode === 'login' ? 'כניסה לניהול בית הכנסת' : 'יצירת חשבון'}
+        </p>
+        <label>
+          כתובת מייל
+          <input
+            dir="ltr"
+            type="email"
+            autoComplete="email"
+            className="border rounded-lg w-full p-3 mt-1"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label>
+          סיסמה
+          <input
+            dir="ltr"
+            type="password"
+            autoComplete={
+              mode === 'login' ? 'current-password' : 'new-password'
+            }
+            className="border rounded-lg w-full p-3 mt-1"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
         {message && (
-          <p style={{ color: isError ? 'red' : 'green', textAlign: 'center', marginTop: 12 }}>
+          <p
+            role="status"
+            className={isError ? 'text-red-700' : 'text-green-700'}
+          >
             {message}
           </p>
         )}
-
-        <p style={{ textAlign: 'center', marginTop: 16, color: '#666' }}>
-          {mode === 'login' ? 'אין לך חשבון? ' : 'כבר רשום? '}
-          <span
-            style={{ color: '#4f46e5', cursor: 'pointer', textDecoration: 'underline' }}
-            onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}
-          >
-            {mode === 'login' ? 'הירשם כאן' : 'כנס כאן'}
-          </span>
-        </p>
-      </div>
-    </div>
+        <button
+          type="submit"
+          className="bg-primary text-white rounded-lg p-3 font-bold"
+        >
+          {mode === 'login' ? 'כניסה' : 'הרשמה'}
+        </button>
+        <button
+          type="button"
+          className="text-primary"
+          onClick={() => {
+            setMode(mode === 'login' ? 'register' : 'login');
+            setMessage('');
+          }}
+        >
+          {mode === 'login' ? 'אין לך חשבון? הרשמה' : 'כבר נרשמת? כניסה'}
+        </button>
+        <a className="border-t pt-4 text-center" href="/display">
+          פתיחת המסך הציבורי
+        </a>
+      </form>
+    </main>
   );
 }
-
-const styles = {
-  container: {
-    minHeight: '100vh',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    background: '#f0f2f5',
-    fontFamily: 'Arial, sans-serif',
-    direction: 'rtl'
-  },
-  card: {
-    background: 'white',
-    padding: '40px',
-    borderRadius: '12px',
-    boxShadow: '0 4px 20px rgba(0,0,0,0.1)',
-    width: '360px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '12px'
-  },
-  title: {
-    textAlign: 'center',
-    color: '#1a1a2e',
-    marginBottom: '8px'
-  },
-  input: {
-    padding: '12px',
-    borderRadius: '8px',
-    border: '1px solid #ddd',
-    fontSize: '16px',
-    outline: 'none',
-    textAlign: 'right'
-  },
-  button: {
-    padding: '12px',
-    background: '#4f46e5',
-    color: 'white',
-    border: 'none',
-    borderRadius: '8px',
-    fontSize: '16px',
-    cursor: 'pointer',
-    marginTop: '4px'
-  }
-};
-
 export default App;
-
-
-
