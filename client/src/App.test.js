@@ -39,7 +39,7 @@ beforeEach(() => {
     const rows = path.includes('prayers') ? prayers : events;
     let value = rows;
     if (path.endsWith('/login') || path.endsWith('/register'))
-      value = { message: 'ok' };
+      value = { message: 'ok', email:'demo@example.invalid', role:'gabbai' };
     else if (path.endsWith('/synagogue'))
       value = {
         name: 'Test synagogue',
@@ -138,4 +138,34 @@ test('public board loads settings and time data without login', async () => {
   expect(host.textContent).toContain('אין אירועים להצגה');
   await run(() => window.dispatchEvent(new Event('online')));
   expect(fetch.mock.calls.some(([url]) => url.includes('/zmanim?'))).toBe(true);
+});
+
+
+test('public display highlights the next prayer and shows the two message types', async () => {
+  window.history.replaceState({}, '', '/display');
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-12-17T07:15:00Z'));
+  const baseFetch = global.fetch;
+  global.fetch = jest.fn(async (url, options) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/synagogue')) return {ok:true,json:async()=>({
+      name:'Demo',timezone:'UTC',latitude:0,longitude:0,ticker:'Community news',urgent:'Room changed'
+    })};
+    if (path.endsWith('/board/prayers')) return {ok:true,json:async()=>({date:'2026-12-17',rows:[
+      {id:1,name:'Earlier',starts_at:'07:00:00'}, {id:2,name:'Next',starts_at:'07:16:00'},
+      {id:3,name:'Later',starts_at:'08:30:00'}
+    ]})};
+    return baseFetch(url, options);
+  });
+  try {
+    await run(()=>root.render(<App/>));
+    const nextName=()=>host.querySelector('small').parentElement.textContent;
+    expect(nextName()).toContain('Next');
+    expect(host.textContent).toContain('07:15:00');
+    expect(host.querySelector('[role=alert]').textContent).toContain('Room changed');
+    expect(host.textContent).toContain('Community news');
+    await run(()=>jest.advanceTimersByTime(61000+60000));
+    expect(host.textContent).toContain('07:17:01');
+    expect(nextName()).toContain('Later');
+  } finally {jest.useRealTimers();}
 });

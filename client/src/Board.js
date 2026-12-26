@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import MessageTicker from './display/MessageTicker';
 import DisplayHeader from './display/DisplayHeader';
 import PrayerTimesPanel from './display/PrayerTimesPanel';
 import EventsPanel from './display/EventsPanel';
@@ -179,7 +180,7 @@ export default function Board({ server }) {
   );
   const panels = [
     prayers.value?.date === day ? (
-      <PrayerTimesPanel prayerTimes={prayerRows} />
+      <PrayerTimesPanel prayerTimes={prayerRows} nextId={prayerRows.find(p => p.time >= hhmm)?.id} />
     ) : (
       unavailable
     ),
@@ -215,7 +216,7 @@ export default function Board({ server }) {
       <DisplayHeader
         synagogueName={site?.name}
         logo={site?.logo}
-        timeStr={hhmm}
+        timeStr={now.toLocaleTimeString('he-IL',{timeZone:zone,hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
         dateFormatted={now.toLocaleDateString('he-IL', {
           timeZone: zone,
           weekday: 'long',
@@ -269,6 +270,8 @@ export default function Board({ server }) {
           </section>
         ))}
       </main>
+      {site?.urgent && <aside role="alert" className="bg-red-800 text-white text-center font-bold p-3 text-2xl">הודעה דחופה · {site.urgent}</aside>}
+      <MessageTicker message={site?.ticker}/>
       {problems && (
         <footer className="text-center bg-amber-100">
           חלק מהנתונים אינם זמינים לעדכון

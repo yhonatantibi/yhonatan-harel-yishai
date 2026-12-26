@@ -4,6 +4,7 @@ import AutoScrollList from './AutoScrollList';
 
 export default function PrayerTimesPanel({
   prayerTimes,
+  nextId,
   hideTitle = false,
   manualScroll = false,
 }) {
@@ -52,11 +53,11 @@ export default function PrayerTimesPanel({
           {sorted.map((prayer) => (
             <div
               key={prayer.id}
-              className="flex items-center justify-between bg-secondary/95 rounded-xl px-5 py-4 border border-border/60"
+              className={"flex items-center justify-between bg-secondary/95 rounded-xl px-5 py-4 border border-border/60 " + (prayer.id === nextId ? "ring-4 ring-sky-600" : "")}
             >
               <div className="flex-1">
                 <span className="text-2xl font-heebo font-bold text-foreground">
-                  {prayer.name}
+                  {prayer.name} {prayer.id === nextId && <small>התפילה הקרובה</small>}
                 </span>
                 {getDaysLabel(prayer) && (
                   <span className="text-sm text-foreground/70 mr-3 font-heebo">

@@ -2,7 +2,7 @@ import '@fontsource/heebo/400.css';
 import '@fontsource/heebo/700.css';
 import '@fontsource/frank-ruhl-libre/700.css';
 import './theme.css';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import Admin from './Admin';
 import Board from './Board';
@@ -21,6 +21,16 @@ function App() {
   const [isError, setIsError] = useState(false);
   const [loggedInUser, setLoggedInUser] = useState(null);
 
+  useEffect(() => {
+    if (window.location.pathname === '/display') return;
+    let active = true;
+    fetch(SERVER_URL + '/api/session', {credentials:'include', cache:'no-store'})
+      .then(async response => response.ok && response.json())
+      .then(user => { if (active && user?.role) setLoggedInUser(user); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   // פונקציה לשליחת בקשה לשרת
   const handleSubmit = async () => {
     if (!email || !password) {
@@ -34,6 +44,7 @@ function App() {
     try {
       const response = await fetch(`${SERVER_URL}${endpoint}`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
@@ -44,7 +55,8 @@ function App() {
         setMessage(data.message);
         setIsError(false);
         if (mode === 'login') {
-          setLoggedInUser(email);
+          setLoggedInUser(data);
+          setPassword('');
         }
       } else {
         setMessage(
@@ -64,9 +76,11 @@ function App() {
     return (
       <Admin
         server={SERVER_URL}
-        email={loggedInUser}
-        password={password}
-        logout={() => {
+        email={loggedInUser.email}
+        role={loggedInUser.role}
+        logout={async () => {
+          const response = await fetch(SERVER_URL + '/api/logout', {method:'POST', credentials:'include'});
+          if (!response.ok) throw new Error('ההתנתקות נכשלה');
           setLoggedInUser(null);
           setEmail('');
           setPassword('');
