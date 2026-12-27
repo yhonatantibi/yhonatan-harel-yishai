@@ -67,12 +67,13 @@ class SprintTests(unittest.TestCase):
         credentials = main.UserCredentials(email="sample@example.invalid", password="sample")
         self.query.execute.return_value = SimpleNamespace(data=[])
         with self.assertRaises(HTTPException):
-            main.login(credentials)
+            main.authenticate(credentials)
         main.register(credentials)
         stored = self.query.insert.call_args.args[0]
-        self.query.execute.return_value = SimpleNamespace(data=[dict(id=1, **stored)])
-        self.assertEqual(main.login(credentials)["user_id"], 1)
+        self.query.execute.return_value = SimpleNamespace(data=[dict(id=1, staff_role="gabbai", **stored)])
+        self.assertEqual(main.authenticate(credentials)["user_id"], 1)
         with self.assertRaises(HTTPException):
             main.register(credentials)
         with self.assertRaises(HTTPException):
-            main.login(credentials.model_copy(update={"password": "incorrect"}))
+            main.authenticate(credentials.model_copy(update={"password": "incorrect"}))
+

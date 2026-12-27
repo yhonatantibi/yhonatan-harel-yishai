@@ -38,14 +38,10 @@ export function fromApi(type, row) {
         : row.weekdays.map((n) => days[n - 1]),
   };
 }
-export function records(server, type, email, password) {
+export function records(server, type) {
   async function request(method, id, form) {
     const headers = {};
     if (method !== 'GET') {
-      const bytes = new TextEncoder().encode(email + ':' + password);
-      headers.Authorization =
-        'Basic ' +
-        btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
       headers['Content-Type'] = 'application/json';
     }
     const response = await fetch(
@@ -53,6 +49,7 @@ export function records(server, type, email, password) {
       {
         method,
         headers,
+        credentials: 'include',
         cache: 'no-store',
         body: form && JSON.stringify(toApi(type, form)),
       },

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
-import { Clock, CalendarDays, Monitor } from 'lucide-react';
+import { Clock, CalendarDays, Monitor, Settings, Megaphone } from 'lucide-react';
 import PrayerTimesAdmin from './admin/PrayerTimesAdmin';
 import EventsAdmin from './admin/EventsAdmin';
+import SiteForm from './admin/SiteForm';
 import { records } from './records';
 
-export default function Admin({ server, email, password, logout }) {
+export default function Admin({ server, email, role, logout }) {
   const [client] = useState(
     () =>
       new QueryClient({
@@ -16,7 +17,7 @@ export default function Admin({ server, email, password, logout }) {
         },
       }),
   );
-  const [tab, setTab] = useState('prayers');
+  const [tab, setTab] = useState(role === 'gabbai' ? 'prayers' : 'notices');
   const Panel = tab === 'prayers' ? PrayerTimesAdmin : EventsAdmin;
   return (
     <QueryClientProvider client={client}>
@@ -32,8 +33,9 @@ export default function Admin({ server, email, password, logout }) {
         <nav className="bg-white/90 border-b sticky top-0 z-10">
           <div className="max-w-4xl mx-auto flex flex-wrap gap-2 items-center p-3">
             {[
-              [Clock, 'זמני תפילות', 'prayers'],
-              [CalendarDays, 'אירועים', 'events'],
+              ...(role === 'gabbai' ? [[Clock, 'זמני תפילות', 'prayers'],
+              [CalendarDays, 'אירועים', 'events'], [Settings, 'פרטי בית הכנסת', 'settings']] : []),
+              [Megaphone, 'הודעות', 'notices'],
             ].map(([Icon, label, id]) => (
               <button
                 key={id}
@@ -61,7 +63,7 @@ export default function Admin({ server, email, password, logout }) {
               className="px-2 text-sm"
               onClick={() => {
                 client.clear();
-                logout();
+                logout().catch(() => toast.error('ההתנתקות נכשלה'));
               }}
             >
               התנתק
@@ -73,7 +75,7 @@ export default function Admin({ server, email, password, logout }) {
             <h1 className="text-3xl font-frank font-bold">גבאי בקליק</h1>
             <span className="text-sm text-slate-600 break-all">{email}</span>
           </div>
-          <Panel api={records(server, tab, email, password)} />
+           {['settings','notices'].includes(tab) ? <SiteForm key={tab} server={server} mode={tab}/> : <Panel api={records(server, tab)} />}
         </main>
       </div>
     </QueryClientProvider>
