@@ -2,6 +2,7 @@ import os
 import hashlib
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Depends, Request, Response
 from fastapi.responses import JSONResponse
@@ -146,6 +147,12 @@ def require_staff(request: Request):
     if user["staff_role"] not in {"gabbai", "rabbi"}:
         raise HTTPException(403, "אין הרשאה")
     return {"user_id": user["id"], "email": user["email"], "role": user["staff_role"]}
+
+
+def require_rabbi(user=Depends(require_staff)):
+    if user["role"] != "rabbi":
+        raise HTTPException(403, "נדרשת הרשאת רב")
+    return user
 
 
 def require_gabbai(user=Depends(require_staff)):
@@ -299,7 +306,133 @@ def todays_prayers():
 def published_events():
     return supabase.table("events").select("id,name,description,event_date,starts_at,kind").eq("status", "approved").gte("event_date", local_today().isoformat()).order("event_date").order("starts_at").execute().data
 
+# Sprint 3 — Torah lessons (original ShulSign TorahLesson entity, mapped to SQL).
+class LessonInput(BaseModel):
+    title: str = Field(max_length=120)
+    speaker: str = Field(max_length=120)
+    schedule_type: Literal["weekly", "one_time"] = "weekly"
+    weekdays: list[int] = Field(default_factory=list, max_length=7)
+    one_time_date: date | None = None
+    starts_at: time
+    location: str = Field(default="", max_length=200)
+    image_url: str = Field(default="", max_length=2048)
+    is_active: bool = True
+
+    def values(self):
+        days = sorted(set(self.weekdays))
+        if not self.title.strip() or not self.speaker.strip() or self.starts_at.tzinfo:
+            raise HTTPException(422, "יש להזין כותרת, רב ושעת שיעור מקומית")
+        if self.schedule_type == "weekly" and (not days or min(days) < 1 or max(days) > 7 or self.one_time_date):
+            raise HTTPException(422, "יש לבחור ימי שיעור תקינים")
+        if self.schedule_type == "one_time" and (self.one_time_date is None or days):
+            raise HTTPException(422, "יש לבחור תאריך לשיעור חד פעמי")
+        if self.image_url and not self.image_url.startswith("https://"):
+            raise HTTPException(422, "כתובת תמונה חייבת להתחיל ב-HTTPS")
+        return {**self.model_dump(mode="json"), "title": self.title.strip(), "speaker": self.speaker.strip(),
+                "location": self.location.strip(), "weekdays": days}
 
 
+LESSON_PUBLIC_FIELDS = "id,title,speaker,schedule_type,weekdays,one_time_date,starts_at,location,image_url,is_active"
 
 
+@app.get("/api/lessons")
+def list_lessons(user=Depends(require_rabbi)):
+    return (supabase.table("torah_lessons").select(LESSON_PUBLIC_FIELDS)
+            .eq("created_by", user["user_id"]).order("starts_at").order("id").execute().data)
+
+
+@app.post("/api/lessons", status_code=201)
+def add_lesson(lesson: LessonInput, user=Depends(require_rabbi)):
+    return changed_row(supabase.table("torah_lessons")
+                       .insert({**lesson.values(), "created_by": user["user_id"]}).execute())
+
+
+@app.put("/api/lessons/{lesson_id}")
+def edit_lesson(lesson_id: int, lesson: LessonInput, user=Depends(require_rabbi)):
+    return changed_row(supabase.table("torah_lessons").update(lesson.values())
+                       .eq("id", lesson_id).eq("created_by", user["user_id"]).execute())
+
+
+@app.delete("/api/lessons/{lesson_id}")
+def delete_lesson(lesson_id: int, user=Depends(require_rabbi)):
+    return changed_row(supabase.table("torah_lessons").delete()
+                       .eq("id", lesson_id).eq("created_by", user["user_id"]).execute())
+
+
+@app.get("/api/board/lessons")
+def todays_lessons():
+    day = local_today()
+    rows = (supabase.table("torah_lessons").select(LESSON_PUBLIC_FIELDS).eq("is_active", True)
+            .or_(f"and(schedule_type.eq.one_time,one_time_date.eq.{day.isoformat()}),"
+                 f"and(schedule_type.eq.weekly,weekdays.cs.{{{day.isoweekday()}}})")
+            .order("starts_at").order("id").execute().data)
+    return {"date": day.isoformat(), "rows": rows}
+
+
+# Community requests: an anonymous submitter cannot choose status/kind, nor read the
+# queue. Only the gabbai can transition pending -> approved/rejected, once.
+class CommunityRequestInput(EventInput):
+    name: str = Field(max_length=120)
+    description: str = Field(default="", max_length=1000)
+    requester_name: str = Field(max_length=120)
+
+    def values(self):
+        values = super().values()
+        if not self.requester_name.strip():
+            raise HTTPException(422, "יש להזין שם מתפלל")
+        if self.event_date < local_today():
+            raise HTTPException(422, "תאריך האירוע אינו יכול להיות בעבר")
+        return {**values, "requester_name": self.requester_name.strip()}
+
+
+class ReceiptInput(BaseModel):
+    token: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class DecisionInput(BaseModel):
+    decision: Literal["approved", "rejected"]
+    reason: str = Field(default="", max_length=500)
+
+
+@app.post("/api/community/requests", status_code=201)
+def submit_community_request(request: CommunityRequestInput, response: Response):
+    token = secrets.token_urlsafe(32)
+    values = {**request.values(), "kind": "community", "status": "pending",
+              "request_token_hash": token_hash(token), "requested_at": datetime.now(timezone.utc).isoformat()}
+    changed_row(supabase.table("events").insert(values).execute())
+    response.headers["Cache-Control"] = "no-store"
+    return {"token": token, "status": "pending"}
+
+
+@app.post("/api/community/status")
+def community_status(receipt: ReceiptInput, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    rows = (supabase.table("events").select("name,status,rejection_reason")
+            .eq("kind", "community").eq("request_token_hash", token_hash(receipt.token)).execute().data)
+    if not rows:
+        raise HTTPException(404, "הבקשה לא נמצאה")
+    return rows[0]
+
+
+@app.get("/api/admin/community/requests")
+def community_queue(response: Response, user=Depends(require_gabbai)):
+    response.headers["Cache-Control"] = "no-store"
+    return (supabase.table("events")
+            .select("id,name,event_date,starts_at,description,requester_name,status,rejection_reason,requested_at,decided_at")
+            .eq("kind", "community").order("requested_at", desc=True).order("id", desc=True).execute().data)
+
+
+@app.put("/api/admin/community/requests/{request_id}")
+def decide_community_request(request_id: int, decision: DecisionInput, user=Depends(require_gabbai)):
+    if decision.decision == "rejected" and not decision.reason.strip():
+        raise HTTPException(422, "יש להזין סיבת דחייה")
+    values = {"status": decision.decision,
+              "rejection_reason": decision.reason.strip() if decision.decision == "rejected" else None,
+              "decided_by": user["user_id"], "decided_at": datetime.now(timezone.utc).isoformat()}
+    query = supabase.table("events").update(values).eq("id", request_id).eq("kind", "community").eq("status", "pending")
+    if decision.decision == "approved":
+        query = query.gte("event_date", local_today().isoformat())
+    rows = query.execute().data
+    if not rows:
+        raise HTTPException(409, "הבקשה כבר טופלה, אינה קיימת או שתאריך האירוע עבר")
+    return {"id": request_id, "status": decision.decision}
