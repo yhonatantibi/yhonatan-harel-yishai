@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 
 import Admin from './Admin';
 import Board from './Board';
+import CommunityRequest from './CommunityRequest';
 
 // כתובת השרת — React מדבר עם השרת דרך כתובת זו
 const SERVER_URL =
@@ -22,7 +23,7 @@ function App() {
   const [loggedInUser, setLoggedInUser] = useState(null);
 
   useEffect(() => {
-    if (window.location.pathname === '/display') return;
+    if (['/display','/request'].includes(window.location.pathname)) return;
     let active = true;
     fetch(SERVER_URL + '/api/session', {credentials:'include', cache:'no-store'})
       .then(async response => response.ok && response.json())
@@ -70,6 +71,7 @@ function App() {
     }
   };
 
+  if (window.location.pathname === '/request') return <CommunityRequest server={SERVER_URL} />;
   if (window.location.pathname === '/display')
     return <Board server={SERVER_URL} />;
   if (loggedInUser)
@@ -157,6 +159,7 @@ function App() {
         <a className="border-t pt-4 text-center" href="/display">
           פתיחת המסך הציבורי
         </a>
+        <a className="text-center text-primary" href="/request">בקשת פרסום אירוע</a>
       </form>
     </main>
   );

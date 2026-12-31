@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
-import { Clock, CalendarDays, Monitor, Settings, Megaphone } from 'lucide-react';
+import { Clock, CalendarDays, Monitor, Settings, Megaphone, BookOpen, Inbox } from 'lucide-react';
 import PrayerTimesAdmin from './admin/PrayerTimesAdmin';
 import EventsAdmin from './admin/EventsAdmin';
 import SiteForm from './admin/SiteForm';
 import { records } from './records';
+import LessonsAdmin from './admin/LessonsAdmin';
+import CommunityQueue from './admin/CommunityQueue';
+import {lessonRecords} from './sprint3Api';
 
 export default function Admin({ server, email, role, logout }) {
   const [client] = useState(
@@ -17,7 +20,7 @@ export default function Admin({ server, email, role, logout }) {
         },
       }),
   );
-  const [tab, setTab] = useState(role === 'gabbai' ? 'prayers' : 'notices');
+  const [tab, setTab] = useState(role === 'gabbai' ? 'prayers' : 'lessons');
   const Panel = tab === 'prayers' ? PrayerTimesAdmin : EventsAdmin;
   return (
     <QueryClientProvider client={client}>
@@ -34,7 +37,7 @@ export default function Admin({ server, email, role, logout }) {
           <div className="max-w-4xl mx-auto flex flex-wrap gap-2 items-center p-3">
             {[
               ...(role === 'gabbai' ? [[Clock, 'זמני תפילות', 'prayers'],
-              [CalendarDays, 'אירועים', 'events'], [Settings, 'פרטי בית הכנסת', 'settings']] : []),
+              [CalendarDays, 'אירועים', 'events'], [Inbox, 'בקשות מתפללים', 'requests'], [Settings, 'פרטי בית הכנסת', 'settings']] : [[BookOpen,'שיעורי תורה','lessons']]),
               [Megaphone, 'הודעות', 'notices'],
             ].map(([Icon, label, id]) => (
               <button
@@ -72,10 +75,12 @@ export default function Admin({ server, email, role, logout }) {
         </nav>
         <main className="max-w-4xl mx-auto p-4 pb-24">
           <div className="flex flex-wrap items-center justify-between mb-6 gap-2">
-            <h1 className="text-3xl font-frank font-bold">גבאי בקליק</h1>
+            <h1 className="text-3xl font-frank font-bold">{role === 'rabbi' ? 'לוח ניהול הרב' : 'גבאי בקליק'}</h1>
             <span className="text-sm text-slate-600 break-all">{email}</span>
           </div>
-           {['settings','notices'].includes(tab) ? <SiteForm key={tab} server={server} mode={tab}/> : <Panel api={records(server, tab)} />}
+           {tab === 'lessons' ? <LessonsAdmin api={lessonRecords(server)} /> :
+             tab === 'requests' ? <CommunityQueue server={server} /> :
+             ['settings','notices'].includes(tab) ? <SiteForm key={tab} server={server} mode={tab}/> : <Panel api={records(server, tab)} />}
         </main>
       </div>
     </QueryClientProvider>

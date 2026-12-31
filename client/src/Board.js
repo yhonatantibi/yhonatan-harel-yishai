@@ -4,6 +4,8 @@ import DisplayHeader from './display/DisplayHeader';
 import PrayerTimesPanel from './display/PrayerTimesPanel';
 import EventsPanel from './display/EventsPanel';
 import ZmanimPanel from './display/ZmanimPanel';
+import LessonsPanel from './display/LessonsPanel';
+import {lessonFromApi} from './sprint3Api';
 
 const unavailable = 'המידע אינו זמין';
 const localDate = (date, zone) =>
@@ -70,6 +72,12 @@ function omer(day) {
 }
 export default function Board({ server }) {
   const [tab, setTab] = useState(0);
+  const [mobile, setMobile] = useState(() => window.innerWidth < 1024);
+  useEffect(() => {
+    const resize = () => setMobile(window.innerWidth < 1024);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   const [now, setNow] = useState(() => new Date());
   const [wake, setWake] = useState(0);
   useEffect(() => {
@@ -146,7 +154,11 @@ export default function Board({ server }) {
     (i) => i.category === 'candles' && i.date.startsWith(shift(saturday, -1)),
   );
   const prayers = useFeed(server + '/api/board/prayers?day=' + day, poll);
-  const events = useFeed(server + '/api/board/events?day=' + day, poll);
+  // Approval changes the database immediately; keep the public event list fresh.
+  const fastPoll = Math.floor(now.getTime() / 3000) + ':' + wake;
+  const events = useFeed(server + '/api/board/events?day=' + day, fastPoll);
+  const lessons = useFeed(server + '/api/board/lessons?day=' + day, fastPoll);
+  const lessonRows = lessons.value?.date === day ? lessons.value.rows.map(lessonFromApi) : [];
   const hhmm = clock(now, zone);
   const minutes = (str) =>
     Number(str.slice(0, 2)) * 60 + Number(str.slice(3, 5));
@@ -175,16 +187,17 @@ export default function Board({ server }) {
       site?.omer_boundary === 'sunset' ? times.sunset : times.tzeit85deg,
     ),
   );
-  const problems = [settings, sun, week, next, prayers, events].some(
+  const problems = [settings, sun, week, next, prayers, events, lessons].some(
     (feed) => feed.failed,
   );
   const panels = [
     prayers.value?.date === day ? (
-      <PrayerTimesPanel prayerTimes={prayerRows} nextId={prayerRows.find(p => p.time >= hhmm)?.id} />
+      <PrayerTimesPanel manualScroll={mobile} prayerTimes={prayerRows} nextId={prayerRows.find(p => p.time >= hhmm)?.id} />
     ) : (
       unavailable
     ),
-    events.value ? <EventsPanel events={eventRows} /> : unavailable,
+    lessons.value?.date === day ? <LessonsPanel lessons={lessonRows} manualScroll={mobile} /> : unavailable,
+    events.value ? <EventsPanel events={eventRows} manualScroll={mobile} /> : unavailable,
     <div className="flex h-full flex-col gap-3 min-h-0">
       <div className="flex-1 min-h-0">
         <ZmanimPanel
@@ -207,11 +220,11 @@ export default function Board({ server }) {
       )}
     </div>,
   ];
-  const labels = ['תפילות', 'אירועים', 'זמני היום'];
+  const labels = ['תפילות', 'שיעורים', 'אירועים', 'זמני היום'];
   return (
     <div
       dir="rtl"
-      className="h-[100dvh] flex flex-col font-heebo bg-gradient-to-bl from-sky-100 to-slate-50 overflow-hidden break-words"
+      className="min-h-[100dvh] lg:h-[100dvh] flex flex-col font-heebo bg-gradient-to-bl from-sky-100 to-slate-50 lg:overflow-hidden break-words"
     >
       <DisplayHeader
         synagogueName={site?.name}
@@ -245,25 +258,26 @@ export default function Board({ server }) {
           </>
         }
       />
-      <nav className="flex md:hidden">
+      <nav aria-label="תצוגת לוח" className="flex lg:hidden sticky top-0 z-10 bg-sky-50 border-b">
         {labels.map((label, i) => (
           <button
             key={label}
+            aria-pressed={i === tab}
             onClick={() => setTab(i)}
             className={
-              'flex-1 py-3 ' + (i === tab ? 'bg-primary text-white' : '')
+              'flex-1 px-1 py-3 text-sm font-bold ' + (i === tab ? 'bg-primary text-white' : '')
             }
           >
             {label}
           </button>
         ))}
       </nav>
-      <main className="grid md:grid-cols-3 flex-1 gap-5 p-4 min-h-0 grid-rows-1">
+      <main className="grid lg:grid-cols-4 flex-1 gap-3 lg:gap-4 p-3 lg:p-4 min-h-0 lg:grid-rows-1">
         {panels.map((panel, i) => (
           <section
             key={labels[i]}
             className={
-              'min-w-0 min-h-0 ' + (i === tab ? 'block' : 'hidden md:block')
+              'min-w-0 min-h-0 ' + (i === tab ? 'block' : 'hidden lg:block')
             }
           >
             {panel}
@@ -272,6 +286,7 @@ export default function Board({ server }) {
       </main>
       {site?.urgent && <aside role="alert" className="bg-red-800 text-white text-center font-bold p-3 text-2xl">הודעה דחופה · {site.urgent}</aside>}
       <MessageTicker message={site?.ticker}/>
+      <a href="/request" className="lg:hidden text-center p-3 text-primary font-bold">בקשת פרסום אירוע</a>
       {problems && (
         <footer className="text-center bg-amber-100">
           חלק מהנתונים אינם זמינים לעדכון

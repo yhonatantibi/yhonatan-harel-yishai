@@ -21,6 +21,7 @@ export default function AutoScrollList({
 
   // Measure single-copy height vs container to decide if scroll is needed.
   useEffect(() => {
+    if (manualScroll) return;
     const container = containerRef.current;
     const content = contentRef.current;
     if (!container || !content) return;
@@ -41,11 +42,11 @@ export default function AutoScrollList({
     ro.observe(container);
     ro.observe(content);
     return () => ro.disconnect();
-  }, []);
+  }, [manualScroll]);
 
   // Drive the seamless vertical scroll.
   useEffect(() => {
-    if (!shouldScroll) return;
+    if (manualScroll || !shouldScroll) return;
     const content = contentRef.current;
     if (!content) return;
 
@@ -65,7 +66,7 @@ export default function AutoScrollList({
 
     animId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(animId);
-  }, [shouldScroll, speed]);
+  }, [shouldScroll, speed, manualScroll]);
 
   if (manualScroll) {
     return (
